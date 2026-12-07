@@ -69,7 +69,18 @@ void Source::parse_config(SourceConfig &cfg, const s16 coeffs[16]) {
     const u32 d = cfg.dirty;
     if (!d) return;
 
-    if (d & SRC_RESET) reset();
+    if (d & SRC_RESET) {
+        // A reset clears the voice's buffers and playback state but keeps its rate and ADPCM coefficients.
+        // FMOD (Spyro's Adventure, its streamed music) sends reset + rate + coefficients, then two frames later
+        // reset + buffers + enable without them, and the music plays right on a 3DS. Clearing them too, as
+        // Citra's HLE does, played it at rate 1.0 (32728 Hz for 22050 Hz music, 1.48x fast) and decoded its
+        // ADPCM without prediction (harsh, high-pitched). Every update that sets them still overrides them below.
+        const float kept_rate = st.rate;
+        const auto kept_coeffs = st.adpcm_coeffs;
+        reset();
+        st.rate = kept_rate;
+        st.adpcm_coeffs = kept_coeffs;
+    }
     if (d & SRC_PARTIAL_RESET) st.queue.clear();
     if (d & SRC_ENABLE_DIRTY) st.enabled = cfg.enable != 0;
     if (d & SRC_SYNC_COUNT_DIRTY) st.sync_count = cfg.sync_count;
